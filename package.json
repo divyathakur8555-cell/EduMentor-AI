@@ -1,0 +1,14 @@
+{
+  "name": "edumentor-chatbot-app",
+  "version": "1.0.0",
+  "description": "EduMentor AI - Real-time Educational AI Tutor Chatbot built with Next.js, Tailwind CSS, Express.js, MongoDB, Socket.io, and OpenAI",
+  "private": true,
+  "scripts": {
+    "install:all": "cd backend && npm install && cd ../frontend && npm install",
+    "dev:backend": "cd backend && npm run dev",
+    "dev:frontend": "cd frontend && npm run dev",
+    "start:backend": "cd backend && npm start",
+    "start:frontend": "cd frontend && npm start",
+    "test:backend": "cd backend && npm test"
+  }
+}
