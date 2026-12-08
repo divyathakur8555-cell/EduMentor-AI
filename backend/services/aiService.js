@@ -817,7 +817,7 @@ if (
     'C. Stop the search',
     '',
     'Reply with your answers, for example: 1-A, 2-B, 3-B.',
-  ].join('\\n');
+  ].join('\n');
 }
   const tutor = chatbotName || 'EduMentor AI';
 
