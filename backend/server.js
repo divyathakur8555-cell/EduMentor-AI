@@ -3,6 +3,7 @@ const env = require('./config/env');
 const connectDatabase = require('./config/db');
 const createApp = require('./app');
 const { initSocketServer } = require('./services/socketService');
+const { getActiveProviderSummary } = require('./services/aiService');
 
 async function startServer() {
   try {
@@ -14,9 +15,7 @@ async function startServer() {
 
     httpServer.listen(env.port, () => {
       console.log(`[Server] EduMentor AI backend running on http://localhost:${env.port}`);
-      console.log(
-        `[AI Engine] ${env.openAiApiKey ? `OpenAI (${env.openAiModel})` : 'Built-in Adaptive Tutor Mode'}`
-      );
+      console.log(`[AI Engine] Active provider: ${getActiveProviderSummary()}`);
     });
   } catch (err) {
     console.error('[Startup Error]', err.message);

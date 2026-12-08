@@ -1,3 +1,4 @@
+
 const mongoose = require('mongoose');
 const bcrypt = require('bcryptjs');
 
@@ -74,17 +75,21 @@ const userSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
-userSchema.pre('save', async function hashPassword(next) {
-  if (!this.isModified('password')) return next();
+// Hash the password before saving.
+// Async middleware returns a Promise, so no next() callback is needed.
+userSchema.pre('save', async function hashPassword() {
+  if (!this.isModified('password')) return;
+
   const salt = await bcrypt.genSalt(10);
   this.password = await bcrypt.hash(this.password, salt);
-  next();
 });
 
+// Compare a candidate password with the stored hash.
 userSchema.methods.comparePassword = function comparePassword(candidatePassword) {
   return bcrypt.compare(candidatePassword, this.password);
 };
 
+// Return user information without exposing the password.
 userSchema.methods.toSafeJSON = function toSafeJSON() {
   return {
     id: this._id,

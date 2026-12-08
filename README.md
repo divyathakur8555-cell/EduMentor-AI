@@ -68,8 +68,18 @@ PORT=5000
 MONGO_URI=mongodb://127.0.0.1:27017/edumentor_chatbot
 JWT_SECRET=your_long_random_secret
 CLIENT_URL=http://localhost:3000
+
+# Free AI Option A: Google Gemini Free Tier (https://aistudio.google.com/apikey -> AIza...)
+GEMINI_API_KEY=
+GEMINI_MODEL=gemini-2.5-flash
+
+# Free AI Option B: Groq / OpenRouter (:free) / Local Ollama
 OPENAI_API_KEY=
+OPENAI_BASE_URL=
 OPENAI_MODEL=gpt-4o-mini
+
+# Free AI Option C: Zero-key free AI + Built-in Smart Tutor fallback
+FREE_AI_ENABLED=true
 ```
 
 **Frontend** (`frontend/.env.local` from `frontend/.env.example`):
@@ -80,31 +90,27 @@ NEXT_PUBLIC_SOCKET_URL=http://localhost:5000
 
 ### 2. Install Dependencies
 
+From the root `chatbot-app/` folder:
 ```bash
-cd backend && npm install
-cd ../frontend && npm install
+npm run install:all
 ```
 
 ### 3. Run the Application
 
-Terminal 1 (Backend):
+Run both backend and frontend together from `chatbot-app/`:
 ```bash
-cd backend
 npm run dev
 ```
 
-Terminal 2 (Frontend):
-```bash
-cd frontend
-npm run dev
-```
+Or run them in separate terminals:
+- Terminal 1 (Backend): `npm run dev:backend`
+- Terminal 2 (Frontend): `npm run dev:frontend`
 
 Open `http://localhost:3000` in your browser. Register the first user account to unlock both the study chat workspace and the Admin Analytics dashboard.
 
 ### 4. Run Backend Tests
 
 ```bash
-cd backend
 npm test
 ```
 

@@ -4,6 +4,7 @@ const helmet = require('helmet');
 const env = require('./config/env');
 const { apiLimiter } = require('./middleware/rateLimiter');
 const errorHandler = require('./middleware/errorHandler');
+const { getActiveProviderSummary } = require('./services/aiService');
 
 const authRoutes = require('./routes/authRoutes');
 const chatRoutes = require('./routes/chatRoutes');
@@ -23,11 +24,21 @@ function createApp() {
   app.use(express.json({ limit: '1mb' }));
   app.use('/api', apiLimiter);
 
+  app.get('/', (req, res) => {
+    res.json({
+      service: 'EduMentor AI Backend API',
+      status: 'running',
+      frontendUrl: env.clientUrl,
+      healthCheck: '/api/health',
+      message: `API server is running. Open ${env.clientUrl} in your browser to use the chat UI.`,
+    });
+  });
+
   app.get('/api/health', (req, res) => {
     res.json({
       status: 'ok',
       service: 'EduMentor AI Backend',
-      aiMode: env.openAiApiKey ? 'openai' : 'builtin_tutor',
+      aiMode: getActiveProviderSummary(),
       timestamp: new Date().toISOString(),
     });
   });

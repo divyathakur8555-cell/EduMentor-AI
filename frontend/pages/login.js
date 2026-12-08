@@ -1,7 +1,8 @@
+
 import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
-import { GraduationCap, LogIn } from 'lucide-react';
+import { GraduationCap, LogIn, Eye, EyeOff } from 'lucide-react';
 import { loginUser } from '../services/authService';
 import { useAuth } from '../components/AuthContext';
 import Navbar from '../components/Navbar';
@@ -9,8 +10,10 @@ import Navbar from '../components/Navbar';
 export default function LoginPage() {
   const router = useRouter();
   const { updateSessionUser } = useAuth();
+
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
@@ -18,6 +21,7 @@ export default function LoginPage() {
     e.preventDefault();
     setError('');
     setSubmitting(true);
+
     try {
       const data = await loginUser({ email, password });
       updateSessionUser(data.token, data.user);
@@ -32,13 +36,19 @@ export default function LoginPage() {
   return (
     <div className="min-h-screen flex flex-col bg-slate-50 dark:bg-slate-950">
       <Navbar />
+
       <main className="flex-1 flex items-center justify-center p-4">
         <div className="w-full max-w-md rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 sm:p-8 shadow-sm space-y-6">
+
           <div className="text-center space-y-1.5">
             <div className="w-11 h-11 rounded-xl bg-indigo-600 text-white flex items-center justify-center mx-auto">
               <GraduationCap className="w-6 h-6" />
             </div>
-            <h1 className="text-xl font-bold text-slate-900 dark:text-white">Welcome Back</h1>
+
+            <h1 className="text-xl font-bold text-slate-900 dark:text-white">
+              Welcome Back
+            </h1>
+
             <p className="text-xs text-slate-500 dark:text-slate-400">
               Sign in to resume your personalized study sessions
             </p>
@@ -51,10 +61,13 @@ export default function LoginPage() {
           )}
 
           <form onSubmit={handleSubmit} className="space-y-4">
+
+            {/* Email */}
             <div>
               <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
                 Email Address
               </label>
+
               <input
                 type="email"
                 required
@@ -65,20 +78,39 @@ export default function LoginPage() {
               />
             </div>
 
+            {/* Password with Show/Hide */}
             <div>
               <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
                 Password
               </label>
-              <input
-                type="password"
-                required
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="••••••••"
-                className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
-              />
+
+              <div className="relative">
+                <input
+                  type={showPassword ? 'text' : 'password'}
+                  required
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="••••••••"
+                  className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3.5 py-2.5 pr-12 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+
+                <button
+                  type="button"
+                  onClick={() => setShowPassword(!showPassword)}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  aria-pressed={showPassword}
+                  className="absolute inset-y-0 right-3 flex items-center text-slate-500 hover:text-indigo-600 dark:text-slate-400 dark:hover:text-indigo-400"
+                >
+                  {showPassword ? (
+                    <EyeOff className="w-5 h-5" />
+                  ) : (
+                    <Eye className="w-5 h-5" />
+                  )}
+                </button>
+              </div>
             </div>
 
+            {/* Sign In */}
             <button
               type="submit"
               disabled={submitting}
@@ -87,14 +119,19 @@ export default function LoginPage() {
               <LogIn className="w-4 h-4" />
               {submitting ? 'Signing In...' : 'Sign In'}
             </button>
+
           </form>
 
           <p className="text-center text-xs text-slate-500 dark:text-slate-400">
             New to EduMentor AI?{' '}
-            <Link href="/register" className="text-indigo-600 dark:text-indigo-400 font-semibold hover:underline">
+            <Link
+              href="/register"
+              className="text-indigo-600 dark:text-indigo-400 font-semibold hover:underline"
+            >
               Create an account
             </Link>
           </p>
+
         </div>
       </main>
     </div>

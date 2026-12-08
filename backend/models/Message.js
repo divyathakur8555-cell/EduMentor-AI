@@ -61,13 +61,13 @@ const messageSchema = new mongoose.Schema(
       trim: true,
     },
     metadata: {
-      model: { type: String, default: 'builtin-tutor-v1' },
+      model: { type: String, default: 'builtin-tutor-v2' },
       tokensUsed: { type: Number, default: 0 },
       responseTimeMs: { type: Number, default: 0 },
       cached: { type: Boolean, default: false },
       mode: {
         type: String,
-        enum: ['openai', 'builtin_tutor'],
+        enum: ['gemini', 'openai', 'groq', 'openrouter', 'ollama', 'free_ai', 'builtin_tutor'],
         default: 'builtin_tutor',
       },
     },

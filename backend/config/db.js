@@ -2,7 +2,7 @@ const mongoose = require('mongoose');
 const env = require('./env');
 
 /**
- * Establishes a MongoDB connection using Mongoose with sensible timeouts.
+ * Establishes a MongoDB connection using Mongoose with clear connection diagnostics.
  */
 async function connectDatabase() {
   mongoose.set('strictQuery', true);
@@ -15,11 +15,18 @@ async function connectDatabase() {
     console.warn('[MongoDB] Disconnected from database');
   });
 
-  await mongoose.connect(env.mongoUri, {
-    serverSelectionTimeoutMS: 10000,
-  });
-
-  console.log(`[MongoDB] Connected: ${mongoose.connection.host}`);
+  try {
+    await mongoose.connect(env.mongoUri, {
+      serverSelectionTimeoutMS: 10000,
+    });
+    console.log(`[MongoDB] Connected: ${mongoose.connection.host}`);
+  } catch (err) {
+    console.error(
+      `[MongoDB] Failed to connect to "${env.mongoUri}". ` +
+        'Make sure MongoDB service is running locally OR set a valid MongoDB Atlas MONGO_URI in backend/.env.'
+    );
+    throw err;
+  }
 }
 
 module.exports = connectDatabase;

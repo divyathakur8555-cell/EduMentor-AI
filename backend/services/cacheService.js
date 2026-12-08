@@ -11,9 +11,18 @@ class TTLCache {
     };
   }
 
-  buildKey({ prompt, category, subject, difficultyLevel, learningStyle }) {
+  buildKey({
+    prompt,
+    category,
+    subject,
+    difficultyLevel,
+    learningStyle,
+    chatbotName = '',
+    provider = '',
+    model = '',
+  }) {
     const normalized = String(prompt || '').trim().toLowerCase().replace(/\s+/g, ' ');
-    return `${category}|${subject}|${difficultyLevel}|${learningStyle}|${normalized}`;
+    return `${provider}|${model}|${chatbotName}|${category}|${subject}|${difficultyLevel}|${learningStyle}|${normalized}`;
   }
 
   get(key) {

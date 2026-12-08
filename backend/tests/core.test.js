@@ -1,32 +1,27 @@
-\
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
 const cacheService = require('../services/cacheService');
-
 const {
   generateTutorReply,
   buildTutorSystemPrompt,
   inferTopicFromPrompt,
+  trySolveArithmetic,
 } = require('../services/aiService');
-
 const {
   validateRegister,
   validateChatMessage,
   validateRating,
 } = require('../middleware/validate');
 
-// Mock Express response object
 function createMockRes() {
   return {
     statusCode: 200,
     payload: null,
-
     status(code) {
       this.statusCode = code;
       return this;
     },
-
     json(data) {
       this.payload = data;
       return this;
@@ -34,30 +29,22 @@ function createMockRes() {
   };
 }
 
-// Test 1: Detect common academic subjects
 test('inferTopicFromPrompt detects common academic subjects', () => {
-  assert.equal(
-    inferTopicFromPrompt('Explain derivatives in calculus'),
-    'Mathematics'
-  );
-
-  assert.equal(
-    inferTopicFromPrompt('How does binary search work in Python?'),
-    'Computer Science'
-  );
-
-  assert.equal(
-    inferTopicFromPrompt('What is photosynthesis in plant cells?'),
-    'Biology'
-  );
-
-  assert.equal(
-    inferTopicFromPrompt('Tell me a study tip'),
-    'General Studies'
-  );
+  assert.equal(inferTopicFromPrompt('Explain derivatives in calculus'), 'Mathematics');
+  assert.equal(inferTopicFromPrompt('How does binary search work in Python?'), 'Computer Science');
+  assert.equal(inferTopicFromPrompt('What is photosynthesis in plant cells?'), 'Biology');
+  assert.equal(inferTopicFromPrompt('Who was the first king of chola dynasty?'), 'History');
+  assert.equal(inferTopicFromPrompt('Tell me a study tip'), 'General Studies');
 });
 
-// Test 2: Generate tutor system prompt
+test('trySolveArithmetic evaluates safe math expressions', () => {
+  assert.deepEqual(trySolveArithmetic('what is (12 + 8) * 3 / 2?'), {
+    expression: '(12 + 8) * 3 / 2',
+    result: 30,
+  });
+  assert.equal(trySolveArithmetic('process.exit(1)'), null);
+});
+
 test('buildTutorSystemPrompt embeds tutor name, mode, and learning style', () => {
   const prompt = buildTutorSystemPrompt({
     chatbotName: 'Prof. Ada',
@@ -66,108 +53,67 @@ test('buildTutorSystemPrompt embeds tutor name, mode, and learning style', () =>
     difficultyLevel: 'advanced',
     learningStyle: 'socratic',
   });
-
   assert.match(prompt, /Prof\. Ada/);
   assert.match(prompt, /Computer Science/);
   assert.match(prompt, /advanced/);
   assert.match(prompt, /guiding questions/i);
 });
 
-// Test 3: Cache repeated conceptual queries
-test('generateTutorReply caches repeated single-turn conceptual queries', async () => {
+test('generateTutorReply answers Chola dynasty & caches repeated conceptual queries', async () => {
   cacheService.clear();
+  const chola = await generateTutorReply({
+    prompt: 'who was the first king of chola dynasty',
+    history: [],
+    category: 'concept',
+    subject: 'History',
+    skipExternalLookup: true,
+  });
+  assert.match(chola.content, /Vijayalaya Chola/i);
 
-  const options = {
+  const first = await generateTutorReply({
     prompt: 'What is Newton second law of motion?',
     history: [],
     category: 'concept',
     subject: 'Physics',
-    userPreferences: {
-      difficultyLevel: 'beginner',
-      learningStyle: 'step_by_step',
-    },
-  };
-
-  const first = await generateTutorReply(options);
-
-  // First response should not come from cache
+    userPreferences: { difficultyLevel: 'beginner', learningStyle: 'step_by_step' },
+    skipExternalLookup: true,
+  });
   assert.equal(first.cached, false);
+  assert.equal(first.mode, 'builtin_tutor');
+  assert.match(first.content, /F = ma/);
 
-  // Ensure the tutor generated a valid response
-  assert.ok(
-    typeof first.content === 'string' && first.content.length > 40,
-    'Tutor response should contain meaningful content'
-  );
-
-  const second = await generateTutorReply(options);
-
-  // Second identical request should come from cache
+  const second = await generateTutorReply({
+    prompt: 'What is Newton second law of motion?',
+    history: [],
+    category: 'concept',
+    subject: 'Physics',
+    userPreferences: { difficultyLevel: 'beginner', learningStyle: 'step_by_step' },
+    skipExternalLookup: true,
+  });
   assert.equal(second.cached, true);
-
-  // Cached response should match the original response
   assert.equal(second.content, first.content);
 });
 
-// Test 4: Validate registration, chat, and rating inputs
 test('validation middleware rejects invalid payloads cleanly', () => {
-  let registerNextCalled = false;
+  let nextCalled = false;
+  const badRes = createMockRes();
+  validateRegister({ body: { name: 'A', email: 'bad', password: '123' } }, badRes, () => {
+    nextCalled = true;
+  });
+  assert.equal(nextCalled, false);
+  assert.equal(badRes.statusCode, 400);
 
-  const badRegisterRes = createMockRes();
-
-  validateRegister(
-    {
-      body: {
-        name: 'A',
-        email: 'bad',
-        password: '123',
-      },
-    },
-    badRegisterRes,
-    () => {
-      registerNextCalled = true;
-    }
-  );
-
-  assert.equal(registerNextCalled, false);
-  assert.equal(badRegisterRes.statusCode, 400);
-
-  // Valid chat message should pass validation
-  let chatNextCalled = false;
-
-  const goodChatRes = createMockRes();
-
-  validateChatMessage(
-    {
-      body: {
-        content: 'Explain recursion',
-        category: 'coding',
-      },
-    },
-    goodChatRes,
-    () => {
-      chatNextCalled = true;
-    }
-  );
-
-  assert.equal(chatNextCalled, true);
-
-  // Invalid rating should be rejected
-  let ratingNextCalled = false;
+  const goodRes = createMockRes();
+  validateChatMessage({ body: { content: 'Explain recursion', category: 'coding' } }, goodRes, () => {
+    nextCalled = true;
+  });
+  assert.equal(nextCalled, true);
 
   const badRatingRes = createMockRes();
-
-  validateRating(
-    {
-      body: {
-        score: 9,
-      },
-    },
-    badRatingRes,
-    () => {
-      ratingNextCalled = true;
-    }
-  );
-
-  assert.equal(ratingNextCalled, false);
+  let ratingNext = false;
+  validateRating({ body: { score: 9 } }, badRatingRes, () => {
+    ratingNext = true;
+  });
+  assert.equal(ratingNext, false);
   assert.equal(badRatingRes.statusCode, 400);
 });

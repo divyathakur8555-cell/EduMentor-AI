@@ -3,27 +3,23 @@ const User = require('../models/User');
 const Conversation = require('../models/Conversation');
 const Message = require('../models/Message');
 const AnalyticsEvent = require('../models/AnalyticsEvent');
-
 const {
   generateTutorReply,
   inferTopicFromPrompt,
 } = require('./aiService');
 
 /**
- * Safely record analytics without failing an otherwise successful chat.
- */
-async function recordAnalytics(events) {
-  try {
-    await AnalyticsEvent.insertMany(events, {
-      ordered: false,
-    });
-  } catch (error) {
-    console.error('Chat analytics recording failed:', error);
-  }
-}
-
-/**
- * Shared message-processing pipeline used by REST and Socket.IO.
+ * Shared message-processing pipeline for REST API and Socket.IO.
+ *
+ * Responsibilities:
+ * - Validate incoming messages.
+ * - Find or create the user's conversation.
+ * - Save the user's message.
+ * - Generate an AI tutor response.
+ * - Save the AI response.
+ * - Update conversation metadata.
+ * - Update user activity.
+ * - Record analytics events.
  */
 async function processChatTurn({
   user,
@@ -33,75 +29,71 @@ async function processChatTurn({
   subject,
   onUserMessageCreated,
 }) {
-  // Validate authenticated user.
+  // --------------------------------------------------
+  // 1. VALIDATE INPUT
+  // --------------------------------------------------
+
   if (!user || !user._id) {
-    throw new Error('Authenticated user is required.');
+    const error = new Error('Authentication is required.');
+    error.status = 401;
+    throw error;
   }
 
-  // Validate message content.
-  if (
-    typeof content !== 'string' ||
-    !content.trim()
-  ) {
-    throw new Error('Message content cannot be empty.');
-  }
+  const cleanContent = String(content || '').trim();
 
-  const cleanContent = content.trim();
+  if (!cleanContent) {
+    const error = new Error('Message content cannot be empty.');
+    error.status = 400;
+    throw error;
+  }
 
   if (cleanContent.length > 10000) {
-    throw new Error('Message cannot exceed 10000 characters.');
+    const error = new Error('Message is too long. Maximum length is 10000 characters.');
+    error.status = 400;
+    throw error;
   }
 
-  // Validate optional fields.
-  if (
-    category !== undefined &&
-    typeof category !== 'string'
-  ) {
-    throw new Error('Invalid chat category.');
-  }
-
-  if (
-    subject !== undefined &&
-    typeof subject !== 'string'
-  ) {
-    throw new Error('Invalid subject.');
-  }
-
-  if (conversationId) {
-    if (
-      typeof conversationId !== 'string' ||
-      !/^[a-f\d]{24}$/i.test(conversationId)
-    ) {
-      throw new Error('Invalid conversation ID.');
-    }
-  }
+  // --------------------------------------------------
+  // 2. DETERMINE CATEGORY AND SUBJECT
+  // --------------------------------------------------
 
   const activeCategory =
-    category?.trim() ||
+    category ||
     user.preferences?.defaultCategory ||
     'concept';
 
   const activeSubject =
-    subject?.trim() ||
+    subject ||
     inferTopicFromPrompt(cleanContent) ||
-    'General';
+    'General Studies';
 
-  let conversation = null;
+  // --------------------------------------------------
+  // 3. FIND OR CREATE CONVERSATION
+  // --------------------------------------------------
 
-  // Find an existing conversation belonging to this user.
+  let conversation;
+
   if (conversationId) {
+    if (!Conversation.db.base.Types.ObjectId.isValid(conversationId)) {
+      const error = new Error('Invalid conversation ID.');
+      error.status = 400;
+      throw error;
+    }
+
     conversation = await Conversation.findOne({
       _id: conversationId,
       userId: user._id,
+      isArchived: false,
     });
 
     if (!conversation) {
-      throw new Error('Conversation not found.');
+      const error = new Error(
+        'Study session not found or you do not have permission to access it.'
+      );
+      error.status = 404;
+      throw error;
     }
-  }
-
-  // Create a new conversation if one was not supplied.
-  if (!conversation) {
+  } else {
     conversation = await Conversation.create({
       userId: user._id,
       title: cleanContent.slice(0, 60),
@@ -110,7 +102,10 @@ async function processChatTurn({
     });
   }
 
-  // Save the user's message.
+  // --------------------------------------------------
+  // 4. SAVE USER MESSAGE
+  // --------------------------------------------------
+
   const userMessage = await Message.create({
     conversationId: conversation._id,
     userId: user._id,
@@ -120,19 +115,25 @@ async function processChatTurn({
     subject: activeSubject,
   });
 
-  // Notify Socket.IO clients when the user message is saved.
+  // Notify Socket.IO listeners if a callback was provided.
   if (typeof onUserMessageCreated === 'function') {
     try {
-      onUserMessageCreated({
+      await onUserMessageCreated({
         conversation,
         userMessage,
       });
-    } catch (error) {
-      console.error('User message callback failed:', error);
+    } catch (callbackError) {
+      console.error(
+        '[Chat Service] User message callback failed:',
+        callbackError.message
+      );
     }
   }
 
-  // Retrieve recent conversation history.
+  // --------------------------------------------------
+  // 5. LOAD PREVIOUS CONVERSATION HISTORY
+  // --------------------------------------------------
+
   const recentHistory = await Message.find({
     conversationId: conversation._id,
     userId: user._id,
@@ -141,7 +142,8 @@ async function processChatTurn({
     .limit(11)
     .lean();
 
-  // Exclude the current message from prior context.
+  // Reverse to restore chronological order.
+  // Exclude the current user message because it is sent separately.
   const priorContext = recentHistory
     .reverse()
     .filter(
@@ -149,89 +151,111 @@ async function processChatTurn({
         message._id.toString() !== userMessage._id.toString()
     );
 
-  // Generate AI tutor response.
+  // --------------------------------------------------
+  // 6. GENERATE AI RESPONSE
+  // --------------------------------------------------
+
   const aiResult = await generateTutorReply({
     prompt: cleanContent,
     history: priorContext,
-    userPreferences: user.preferences,
+    userPreferences: user.preferences || {},
     category: activeCategory,
     subject: activeSubject,
   });
 
-  // Validate AI service response.
-  if (
-    !aiResult ||
-    typeof aiResult.content !== 'string' ||
-    !aiResult.content.trim()
-  ) {
-    throw new Error('The AI tutor returned an empty response.');
+  if (!aiResult || !aiResult.content) {
+    const error = new Error(
+      'The AI tutor could not generate a response. Please try again.'
+    );
+    error.status = 503;
+    throw error;
   }
 
-  // Save AI response.
+  // --------------------------------------------------
+  // 7. SAVE AI MESSAGE
+  // --------------------------------------------------
+
   const aiMessage = await Message.create({
     conversationId: conversation._id,
     userId: user._id,
     sender: 'ai',
-    content: aiResult.content.trim(),
+    content: aiResult.content,
     category: activeCategory,
     subject: activeSubject,
     metadata: {
-      model: aiResult.model || 'unknown',
+      model: aiResult.model || 'builtin-tutor-v2',
       tokensUsed: aiResult.tokensUsed || 0,
       responseTimeMs: aiResult.responseTimeMs || 0,
       cached: Boolean(aiResult.cached),
-      mode: aiResult.mode || 'standard',
+      mode: aiResult.mode || 'builtin_tutor',
     },
   });
 
-  // Update conversation metadata.
+  // --------------------------------------------------
+  // 8. UPDATE CONVERSATION
+  // --------------------------------------------------
+
   conversation.messageCount =
     (conversation.messageCount || 0) + 2;
 
   conversation.lastMessageAt = new Date();
   conversation.category = activeCategory;
 
-  if (
-    activeSubject &&
-    activeSubject !== 'General'
-  ) {
+  if (activeSubject && activeSubject !== 'General') {
     conversation.subject = activeSubject;
   }
 
-  if (
-    !conversation.title ||
-    conversation.title === 'New Study Session'
-  ) {
+  if (conversation.title === 'New Study Session') {
     conversation.title = cleanContent.slice(0, 60);
   }
 
   await conversation.save();
 
-  // Update user activity.
+  // --------------------------------------------------
+  // 9. UPDATE USER ACTIVITY
+  // --------------------------------------------------
+
   await User.findByIdAndUpdate(user._id, {
-    $set: {
-      lastActiveAt: new Date(),
-    },
+    lastActiveAt: new Date(),
   });
 
-  // Record analytics separately so analytics failures do not
-  // turn a successfully generated answer into a failed request.
-  await recordAnalytics([
-    {
-      userId: user._id,
-      eventType: 'chat_message',
-      category: activeCategory,
-      subject: activeSubject,
-    },
-    {
-      userId: user._id,
-      eventType: 'ai_response',
-      category: activeCategory,
-      subject: activeSubject,
-      responseTimeMs: aiResult.responseTimeMs || 0,
-      cached: Boolean(aiResult.cached),
-    },
-  ]);
+  // --------------------------------------------------
+  // 10. RECORD ANALYTICS
+  // --------------------------------------------------
+
+  try {
+    await AnalyticsEvent.insertMany(
+      [
+        {
+          userId: user._id,
+          eventType: 'chat_message',
+          category: activeCategory,
+          subject: activeSubject,
+        },
+        {
+          userId: user._id,
+          eventType: 'ai_response',
+          category: activeCategory,
+          subject: activeSubject,
+          responseTimeMs: aiResult.responseTimeMs || 0,
+          cached: Boolean(aiResult.cached),
+        },
+      ],
+      {
+        ordered: false,
+      }
+    );
+  } catch (analyticsError) {
+    // Analytics failures should not prevent the chat response.
+    console.warn(
+      '[Chat Service] Analytics insert warning:',
+      analyticsError.message
+    );
+  }
+
+  // --------------------------------------------------
+  // 11. RETURN RESULT
+  // --------------------------------------------------
 
   return {
     conversation,
