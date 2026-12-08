@@ -769,6 +769,7 @@ function formatTutorFooter(category, difficultyLevel, learningStyle) {
 
 async function generateBuiltInTutorResponse({
   prompt,
+   history = [],
   category,
   subject,
   difficultyLevel,
@@ -777,7 +778,47 @@ async function generateBuiltInTutorResponse({
   skipExternalLookup = false,
 }) {
   const cleanPrompt = String(prompt || '').trim();
+  const previousAssistant = [...history].reverse().find(
+  (msg) => msg.sender === 'ai' || msg.sender === 'assistant'
+);
 
+const previousUser = [...history].reverse().find(
+  (msg) => msg.sender === 'user'
+);
+
+const isYesReply = /^(yes|yes please|sure|okay|ok|yeah|yep|please do)$/i.test(
+  cleanPrompt
+);
+
+if (
+  isYesReply &&
+  previousAssistant &&
+  /practice quiz|deeper explanation|step-by-step notes/i.test(previousAssistant.content)
+) {
+  const topic = previousUser?.content || subject || 'the previous topic';
+
+  return [
+    `### Quick Practice Quiz: ${topic}`,
+    'Let’s check your understanding!',
+    '',
+    '**1.** What is the main requirement for binary search?',
+    'A. The array must be sorted',
+    'B. The array must contain only positive numbers',
+    'C. The array must have an even number of elements',
+    '',
+    '**2.** What does `mid` represent in binary search?',
+    'A. The first element',
+    'B. The middle index of the current search range',
+    'C. The last element',
+    '',
+    '**3.** If the target is greater than `nums[mid]`, what should happen?',
+    'A. Move `right` to `mid - 1`',
+    'B. Move `left` to `mid + 1`',
+    'C. Stop the search',
+    '',
+    'Reply with your answers, for example: 1-A, 2-B, 3-B.',
+  ].join('\\n');
+}
   const tutor = chatbotName || 'EduMentor AI';
 
   const topic =
@@ -984,6 +1025,7 @@ async function generateTutorReply({
   if (!result) {
     const content = await generateBuiltInTutorResponse({
       prompt,
+      history,
       category,
       subject,
       difficultyLevel,
